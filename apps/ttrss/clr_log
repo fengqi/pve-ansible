@@ -1,6 +1,0 @@
-#!/bin/sh
-
-> /data/logs/ttrss/update_daemon2.log
-> /data/logs/php/errors.log
-> /data/logs/nginx/access.log
-> /data/logs/nginx/error.log
