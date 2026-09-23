@@ -31,8 +31,8 @@ function clear_debian() {
     for i in `dpkg -l | grep ^rc |awk '{print $2}'`;do dpkg -P $i;done
     apt-get clean
     rm -rf /var/lib/apt/lists/*
-    rm -rf rm -f /var/lib/dpkg/available-old
-    rm -rf rm -f /var/lib/dpkg/diversions-old
+    rm -rf /var/lib/dpkg/available-old
+    rm -rf /var/lib/dpkg/diversions-old
 }
 
 function clear_redhat() {
@@ -44,7 +44,7 @@ function clear_redhat() {
     rm -rf /var/cache/yum
 }
 
-function clrar_samba_log() {
+function clear_samba_log() {
     if [ ! -d "/var/log/samba" ]; then
         return
     fi
@@ -69,19 +69,19 @@ function clear_nginx_log() {
 
 function clear_php_log() {
     rm -rf /var/log/php/errors.log.*
-    rm -rf /var/log/*/*.log-*
+    rm -rf /var/log/php*/*.log-*
 }
 
 function show_log_list() {
     command -v tree > /dev/null && tree -L 2 /var/log || ls /var/log
 }
 
-function ifupdown() {
+function clear_ifupdown_log() {
     if [ ! -d "/var/log/ifupdown2" ]; then
         return
     fi
 
-    find /var/log/ifupdown2 -type d -mtime +10 -delete
+    find /var/log/ifupdown2 -mindepth 1 -maxdepth 1 -type d -mtime +10 -exec rm -rf {} +
 }
 
 clear_alpine
@@ -92,6 +92,6 @@ clear_samba_log
 clear_docker_log
 clear_nginx_log
 clear_php_log
+clear_ifupdown_log
 show_log_list
-ifupdown
 
