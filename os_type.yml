@@ -3,7 +3,7 @@
   hosts: vm
   tasks:
     - name: Get os type
-      shell: "sh -c 'cat /etc/os-release'"
+      shell: 'cat /etc/os-release | grep -E "NAME|VERSION|ID"'
       #command: cat /etc/os-release
       register: os_type
 
@@ -20,7 +20,7 @@
       pct:
         cmd: "exec"
         host: "{{ inventory_hostname }}"
-        extra_args: cat /etc/os-release
+        extra_args: cat /etc/os-release | grep -E "NAME|VERSION|ID"
       register: os_type
 
     - name: Print os type
