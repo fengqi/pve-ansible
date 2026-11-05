@@ -107,7 +107,7 @@
       register: ubuntu_new_mirror
 
     - name: Remove Ubuntu unnecessary packages
-      shell: apt-get purge -y cloud-init postfix && apt-get autoremove -y && apt-get purge -y $(dpkg -l | grep '^rc' | awk '{print $2}') 2>/dev/null || true
+      shell: apt-get purge -y cloud-init postfix systemd-resolved && apt-get autoremove -y && apt-get purge -y $(dpkg -l | grep '^rc' | awk '{print $2}') 2>/dev/null || true
       when: os_type == 'ubuntu'
 
     - name: Remove Debian unnecessary packages
@@ -251,7 +251,7 @@
       pct:
         cmd: "exec"
         host: "{{ inventory_hostname }}"
-        extra_args: "apt-get purge -y cloud-init openssh-server openssh-client openssh-sftp-server postfix && apt-get autoremove -y && apt-get purge -y $(dpkg -l | grep '^rc' | awk '{print $2}') 2>/dev/null || true"
+        extra_args: "apt-get purge -y cloud-init openssh-server openssh-client openssh-sftp-server postfix systemd-resolved && apt-get autoremove -y && apt-get purge -y $(dpkg -l | grep '^rc' | awk '{print $2}') 2>/dev/null || true"
       when: os_type == 'ubuntu'
 
     - name: Remove Debian openssh packages
