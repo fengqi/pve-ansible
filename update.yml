@@ -27,6 +27,8 @@
       shell: apt-get -o Dpkg::Options::="--force-confold" dist-upgrade -y
       when: os_type.stdout == 'ubuntu' or os_type.stdout == 'debian'
       register: apt_upgrade
+      environment:
+        DEBIAN_FRONTEND: noninteractive
 
     - name: Yum Upgrade
       shell: yum upgrade -y
@@ -42,6 +44,8 @@
       shell: apt-get autoremove -y && apt-get clean
       when: os_type.stdout == 'ubuntu' or os_type.stdout == 'debian'
       register: apt_clean
+      environment:
+        DEBIAN_FRONTEND: noninteractive
 
     - name: Yum Clean
       shell: yum clean all
@@ -118,6 +122,8 @@
         extra_args: "apt-get -o Dpkg::Options::=\"--force-confold\" dist-upgrade -y"
       when: os_type.output == 'ubuntu' or os_type.output == 'debian'
       register: apt_upgrade
+      environment:
+        DEBIAN_FRONTEND: noninteractive
 
     - name: Yum Upgrade
       pct:
@@ -142,6 +148,8 @@
         extra_args: "apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*"
       when: os_type.output == 'ubuntu' or os_type.output == 'debian'
       register: apt_clean
+      environment:
+        DEBIAN_FRONTEND: noninteractive
 
     - name: Yum Clean
       pct:
