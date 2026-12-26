@@ -51,3 +51,8 @@ STATUS=runn ansible-playbook -i pve on-remote.yml -e 'file=clear-log.sh' --limit
 ```bash
 STATUS=runn ansible-playbook -i pve on-remote.yml -e 'file=alpine_upgrade.sh' --limit lxc
 ```
+6. 升级 gitea 与 gitea-runner 到最新（PVE 宿主机 systemd + CT110 OpenRC）
+
+```bash
+ansible-playbook -i pve apps_gitea.yml
+```

@@ -1,0 +1,13 @@
+[Unit]
+Description=Gitea Runner for Proxmox
+After=network.target
+
+[Service]
+ExecStart=/opt/gitea-runner/gitea-runner daemon -c /opt/gitea-runner/config.yaml
+WorkingDirectory=/opt/gitea-runner
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

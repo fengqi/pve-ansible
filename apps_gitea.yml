@@ -1,0 +1,255 @@
+---
+# 升级 Gitea (CT104, hosts: git) 与 gitea-runner (PVE 宿主机 systemd + CT110 OpenRC) 到最新版本
+# 用法:
+#   ansible-playbook -i pve apps_gitea.yml
+#   ansible-playbook -i pve apps_gitea.yml -e gitea_version=28.5.0
+#   ansible-playbook -i pve apps_gitea.yml -e runner_version=6.2.1
+# 说明:
+#   - gitea_version / runner_version 留空 = 自动取上游最新
+#   - 只替换二进制 + 推送 service/init 文件，config.yaml / .runner / app.ini / 数据目录不动
+#   - Gitea 升级前自动 pg_dump 到 /root/backups/gitea/，启动验证失败自动回滚二进制
+- name: Upgrade gitea and gitea-runner to latest
+  gather_facts: no
+  hosts: git
+  connection: local
+  ignore_errors: no
+  vars:
+    gitea_version: ""
+    runner_version: ""
+    runner_name: runner
+    runner_ct: 110
+    pg_ct: 107
+    backup_dir: /root/backups/gitea
+    runner_bin: /opt/gitea-runner/gitea-runner
+
+  tasks:
+    - name: Set timestamp
+      set_fact:
+        ts: "{{ lookup('pipe', 'date +%Y%m%d-%H%M%S') }}"
+
+    # ---------- 版本探测 ----------
+
+    - name: Get latest gitea version
+      uri:
+        url: https://dl.gitea.com/gitea/version.json
+        return_content: yes
+      register: gitea_latest
+      when: gitea_version == ""
+
+    - name: Get latest gitea-runner version
+      uri:
+        url: "https://gitea.com/api/v1/repos/gitea/runner/releases?limit=1"
+        return_content: yes
+      register: runner_latest
+      when: runner_version == ""
+
+    - name: Resolve target versions
+      set_fact:
+        gitea_ver: "{{ gitea_version if gitea_version else (gitea_latest.content | from_json).latest.version }}"
+        runner_ver: "{{ runner_version if runner_version else ((runner_latest.content | from_json)[0].tag_name | regex_replace('^v', '')) }}"
+
+    - name: Read current gitea version
+      pct:
+        cmd: exec
+        host: "{{ inventory_hostname }}"
+        extra_args: "/home/git/gitea -v | awk '{print $3}'"
+      register: gitea_cur
+
+    - name: Read current runner versions
+      shell: |
+        echo "$(/opt/gitea-runner/gitea-runner --version | awk '{print $3}' | sed 's/^v//') $(pct exec {{ runner_ct }} -- /opt/gitea-runner/gitea-runner --version | awk '{print $3}' | sed 's/^v//')"
+      register: runner_cur
+      changed_when: false
+
+    - name: Resolve current runner versions
+      set_fact:
+        runner_pve_cur: "{{ runner_cur.stdout.split()[0] }}"
+        runner_ct_cur: "{{ runner_cur.stdout.split()[1] }}"
+
+    - name: Show upgrade plan
+      debug:
+        msg: "gitea {{ gitea_cur.output }} -> {{ gitea_ver }} | runner pve={{ runner_pve_cur }} ct={{ runner_ct_cur }} -> {{ runner_ver }}"
+
+    # ---------- Gitea (CT104) ----------
+
+    - name: Upgrade gitea
+      when: gitea_cur.output != gitea_ver
+      block:
+        - name: Backup gitea database (pg_dump)
+          shell: |
+            set -e
+            mkdir -p {{ backup_dir }}
+            pct exec {{ pg_ct }} -- su postgres -c 'pg_dump gitea' | gzip > {{ backup_dir }}/gitea-db-{{ ts }}.sql.gz
+            test -s {{ backup_dir }}/gitea-db-{{ ts }}.sql.gz
+            ls -lh {{ backup_dir }}/gitea-db-{{ ts }}.sql.gz
+
+        - name: Stop gitea
+          pct:
+            cmd: exec
+            host: "{{ inventory_hostname }}"
+            extra_args: "/etc/init.d/gitea stop"
+
+        - name: Wait for gitea to exit
+          shell: |
+            for i in $(seq 1 30); do
+              pct exec {{ inventory_hostname }} -- sh -c 'kill -0 "$(cat /var/run/gitea.pid 2>/dev/null)" 2>/dev/null' || exit 0
+              sleep 1
+            done
+            exit 1
+
+        - name: Backup old gitea binary
+          pct:
+            cmd: exec
+            host: "{{ inventory_hostname }}"
+            extra_args: "cp -a /home/git/gitea /home/git/gitea.bak.{{ ts }}"
+
+        - name: Download gitea in container
+          shell: |
+            pct exec {{ inventory_hostname }} -- sh -c '
+              cd /tmp || exit 1
+              rm -f gitea-{{ gitea_ver }}.xz gitea-{{ gitea_ver }}
+              wget -q --timeout=60 https://dl.gitea.com/gitea/{{ gitea_ver }}/gitea-{{ gitea_ver }}-linux-amd64.xz -O gitea-{{ gitea_ver }}.xz || exit 1
+              xz -d -f gitea-{{ gitea_ver }}.xz || exit 1
+              chmod +x gitea-{{ gitea_ver }}
+            '
+          register: gitea_dl
+          retries: 3
+          delay: 10
+          until: gitea_dl.rc == 0
+
+        - name: Verify downloaded gitea binary
+          shell: |
+            v=$(pct exec {{ inventory_hostname }} -- /tmp/gitea-{{ gitea_ver }} -v | awk '{print $3}')
+            echo "downloaded=$v"
+            [ "$v" = "{{ gitea_ver }}" ]
+
+        - name: Replace gitea binary
+          shell: |
+            pct exec {{ inventory_hostname }} -- sh -c 'chown git:git /tmp/gitea-{{ gitea_ver }} && chmod 0755 /tmp/gitea-{{ gitea_ver }} && mv -f /tmp/gitea-{{ gitea_ver }} /home/git/gitea'
+
+        - name: Push gitea init.d and robots.txt
+          pct:
+            cmd: push
+            host: "{{ inventory_hostname }}"
+            src: "{{ item.src }}"
+            dest: "{{ item.dest }}"
+            extra_args: "--perms {{ item.mode }}"
+          loop:
+            - { src: "./apps/gitea/init.d.sh", dest: "/etc/init.d/gitea", mode: "0755" }
+            - { src: "./apps/gitea/robots.txt", dest: "/home/git/custom/public/robots.txt", mode: "0644" }
+
+        - name: Start gitea
+          pct:
+            cmd: exec
+            host: "{{ inventory_hostname }}"
+            extra_args: "/etc/init.d/gitea start"
+
+        - name: Wait for gitea API version
+          uri:
+            url: http://git.fengqi.io/api/v1/version
+            return_content: yes
+          register: gitea_api
+          retries: 30
+          delay: 2
+          until: gitea_api.status == 200 and (gitea_api.content | from_json).version == gitea_ver
+      rescue:
+        - name: Rollback gitea binary
+          shell: |
+            pct exec {{ inventory_hostname }} -- /etc/init.d/gitea stop
+            sleep 2
+            pct exec {{ inventory_hostname }} -- sh -c 'cp -a /home/git/gitea.bak.{{ ts }} /home/git/gitea && chown git:git /home/git/gitea'
+            pct exec {{ inventory_hostname }} -- /etc/init.d/gitea start
+        - name: Fail after rollback
+          fail:
+            msg: "Gitea 升级失败，已回滚到 {{ gitea_cur.output }}"
+
+    - name: Write gitea version file
+      pct:
+        cmd: exec
+        host: "{{ inventory_hostname }}"
+        extra_args: "echo {{ gitea_ver }} > /home/git/version && chown git:git /home/git/version"
+
+    - name: Prune old gitea backups
+      shell: |
+        pct exec {{ inventory_hostname }} -- sh -c 'ls -1t /home/git/gitea.bak.* 2>/dev/null | tail -n +3 | xargs -r rm -f'
+        ls -1t {{ backup_dir }}/gitea-db-*.sql.gz 2>/dev/null | tail -n +6 | xargs -r rm -f
+
+    # ---------- gitea-runner (PVE systemd + CT110 OpenRC) ----------
+
+    - name: Upgrade gitea-runner
+      when: (runner_pve_cur != runner_ver) or (runner_ct_cur != runner_ver)
+      block:
+        - name: Download gitea-runner
+          shell: |
+            set -e
+            f=/tmp/gitea-runner-{{ runner_ver }}-linux-amd64
+            curl -fsL --retry 3 --max-time 300 -o "$f" https://gitea.com/gitea/runner/releases/download/v{{ runner_ver }}/gitea-runner-{{ runner_ver }}-linux-amd64
+            chmod +x "$f"
+            v=$("$f" --version | awk '{print $3}' | sed 's/^v//')
+            echo "downloaded=$v"
+            [ "$v" = "{{ runner_ver }}" ]
+
+        - name: Install PVE runner systemd unit
+          copy:
+            src: ./apps/gitea/gitea-runner.service
+            dest: /etc/systemd/system/gitea-runner.service
+            mode: "0644"
+          when: runner_pve_cur != runner_ver
+
+        - name: Replace PVE runner binary
+          shell: |
+            set -e
+            cp -a {{ runner_bin }} {{ runner_bin }}.bak
+            install -m 0755 /tmp/gitea-runner-{{ runner_ver }}-linux-amd64 {{ runner_bin }}.new
+            mv -f {{ runner_bin }}.new {{ runner_bin }}
+          when: runner_pve_cur != runner_ver
+
+        - name: Restart PVE runner
+          systemd:
+            name: gitea-runner
+            state: restarted
+            daemon_reload: yes
+          when: runner_pve_cur != runner_ver
+
+        - name: Wait PVE runner active
+          shell: sleep 3 && systemctl is-active gitea-runner
+          changed_when: false
+          when: runner_pve_cur != runner_ver
+
+        - name: Transfer runner binary to CT{{ runner_ct }}
+          shell: |
+            pct exec {{ runner_ct }} -- sh -c 'cat > {{ runner_bin }}.new' < /tmp/gitea-runner-{{ runner_ver }}-linux-amd64
+          when: runner_ct_cur != runner_ver
+
+        - name: Replace CT{{ runner_ct }} runner binary
+          shell: |
+            pct exec {{ runner_ct }} -- sh -c 'cp -a {{ runner_bin }} {{ runner_bin }}.bak; chmod 0755 {{ runner_bin }}.new; mv -f {{ runner_bin }}.new {{ runner_bin }}'
+          when: runner_ct_cur != runner_ver
+
+        - name: Push CT{{ runner_ct }} init script
+          pct:
+            cmd: push
+            host: "{{ runner_name }}"
+            src: ./apps/gitea/gitea-runner.initd.sh
+            dest: /etc/init.d/gitea-runner
+            extra_args: "--perms 0755"
+          when: runner_ct_cur != runner_ver
+
+        - name: Restart CT{{ runner_ct }} runner
+          shell: |
+            pct exec {{ runner_ct }} -- rc-service gitea-runner restart
+            sleep 3
+            pct exec {{ runner_ct }} -- rc-service gitea-runner status
+          when: runner_ct_cur != runner_ver
+
+        - name: Verify runner versions
+          shell: |
+            v1=$(/opt/gitea-runner/gitea-runner --version | awk '{print $3}' | sed 's/^v//')
+            v2=$(pct exec {{ runner_ct }} -- /opt/gitea-runner/gitea-runner --version | awk '{print $3}' | sed 's/^v//')
+            echo "pve=$v1 ct{{ runner_ct }}=$v2"
+            [ "$v1" = "{{ runner_ver }}" ] && [ "$v2" = "{{ runner_ver }}" ]
+
+        - name: Remove downloaded runner
+          file:
+            path: /tmp/gitea-runner-{{ runner_ver }}-linux-amd64
+            state: absent
