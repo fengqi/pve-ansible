@@ -54,13 +54,13 @@ def generate_inventory(status_filter=None):
         inventory["all"]["hosts"].append(lxc_name)
         inventory["lxc"]["hosts"].append(lxc_name)
         inventory["_meta"]["hostvars"][lxc_name] = {
-            "status": vm.get("status"),
+            "status": lxc.get("status"),
             "hostname": lxc_name,
-            "cpu": vm.get("cpu"),
-            "cpus": vm.get("cpus"),
-            "vmid": vm.get("vmid"),
-            "memory": vm.get("maxmem"),
-            "disk": vm.get("maxdisk"),
+            "cpu": lxc.get("cpu"),
+            "cpus": lxc.get("cpus"),
+            "vmid": lxc.get("vmid"),
+            "memory": lxc.get("maxmem"),
+            "disk": lxc.get("maxdisk"),
             "type": "lxc"
         }
 
