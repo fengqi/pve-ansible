@@ -54,7 +54,8 @@ def shutdown(module, vmid):
 def main():
     module_args = dict(
         cmd=dict(type='str', required=True),
-        host=dict(type='str', required=True),
+        host=dict(type='str', default=None),
+        vmid=dict(type='str', default=None),
         extra_args=dict(type='str', default=None)
     )
 
@@ -63,12 +64,19 @@ def main():
         supports_check_mode=False
     )
 
-    host = module.params['host']
-    vmid = get_vmid(module, host)
+    vmid = module.params['vmid']
+    if not vmid:
+        host = module.params['host']
+        if not host:
+            module.fail_json(msg="Either 'vmid' or 'host' must be provided.")
+        vmid = get_vmid(module, host)
+
     cmd = module.params['cmd']
     match cmd:
         case "start":
             start(module, vmid)
+        case "shutdown":
+            shutdown(module, vmid)
         case _:
             module.fail_json(msg=f"Unknown command: {cmd}")
 

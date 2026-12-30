@@ -26,8 +26,9 @@ def get_vmid(module, name):
     id_name_map = {}
     for line in output.splitlines()[1:]:  # 跳过表头
         parts = line.split()
-        if len(parts) >= 2:
-           id_name_map[parts[2]] = parts[0]  # Name -> VMID
+        if len(parts) >= 3:
+            # pct list 在容器带 Lock 列时为 4 列，Name 始终在最后一列
+            id_name_map[parts[-1]] = parts[0]  # Name -> VMID
 
     if name in id_name_map:
         return id_name_map[name]
@@ -44,9 +45,9 @@ def get_shell(module, vmid):
     return shell
 
 def file_exists(module, vmid, file_path):
-    cmd = f"pct exec {vmid} -- test -f '{file_path}'"
+    cmd = f"pct exec {vmid} -- test -f {shlex.quote(file_path)}"
     try:
-        subprocess.check_call(cmd, shell=True)
+        subprocess.check_call(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return True
     except subprocess.CalledProcessError:
         return False
@@ -88,8 +89,15 @@ def exec(module, vmid):
     extraArgs = module.params['extra_args']
 
     shell = get_shell(module, vmid)
-    if file_exists(module, vmid, extraArgs):
-        extraArgs = f"-- {shell} {extraArgs}"
+    # 仅在参数像单个脚本路径时检查容器内文件是否存在，避免把整段命令传给 test -f
+    is_script_path = (
+        bool(extraArgs)
+        and "\n" not in extraArgs
+        and not any(c.isspace() for c in extraArgs)
+        and file_exists(module, vmid, extraArgs)
+    )
+    if is_script_path:
+        extraArgs = f"-- {shell} {shlex.quote(extraArgs)}"
     else:
         extraArgs = f"-- {shell} -c {shlex.quote(extraArgs)}"
 
@@ -118,7 +126,8 @@ def shutdown(module, vmid):
 def main():
     module_args = dict(
         cmd=dict(type='str', required=True),
-        host=dict(type='str', required=True),
+        host=dict(type='str', default=None),
+        vmid=dict(type='str', default=None),
         src=dict(type='str', default=None),
         dest=dict(type='str', default=None),
         extra_args=dict(type='str', default=None)
@@ -134,8 +143,12 @@ def main():
     # file_args = module.load_file_common_arguments(module.params)
     # module.fail_json(msg=f"Debug args", output=module.params)
 
-    host = module.params['host']
-    vmid = get_vmid(module, host)
+    vmid = module.params['vmid']
+    if not vmid:
+        host = module.params['host']
+        if not host:
+            module.fail_json(msg="Either 'vmid' or 'host' must be provided.")
+        vmid = get_vmid(module, host)
     cmd = module.params['cmd']
     match cmd:
         case "push":
