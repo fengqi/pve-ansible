@@ -6,6 +6,7 @@
       shell: 'cat /etc/os-release | grep -E "NAME|VERSION|ID"'
       #command: cat /etc/os-release
       register: os_type
+      changed_when: false
 
     - name: Print os type
       debug:
@@ -19,9 +20,9 @@
     - name: Get os type
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
         extra_args: cat /etc/os-release | grep -E "NAME|VERSION|ID"
       register: os_type
+      changed_when: false
 
     - name: Print os type
       debug:

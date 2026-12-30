@@ -7,6 +7,7 @@
     - name: Get os type
       shell: cat /etc/os-release | grep '^ID=' | awk -F '=' '{print $2}'
       register: os_type
+      changed_when: false
 
     - name: Apt update
       shell: apt-get update
@@ -87,14 +88,13 @@
     - name: Get os type
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
-        extra_args: source /etc/os-release && echo $ID
+        extra_args: . /etc/os-release && echo $ID
       register: os_type
+      changed_when: false
 
     - name: Apt update
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
         extra_args: "apt-get update"
       when: os_type.output == 'ubuntu' or os_type.output == 'debian'
       register: apt_update
@@ -102,7 +102,6 @@
     - name: Yum update
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
         extra_args: "yum update"
       when: os_type.output == 'centos' or os_type.output == 'fedora'
       register: yum_update
@@ -110,7 +109,6 @@
     - name: Apk update
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
         extra_args: "apk update"
       when: os_type.output == 'alpine'
       register: apk_update
@@ -118,17 +116,13 @@
     - name: Apt Upgrade
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
-        extra_args: "apt-get -o Dpkg::Options::=\"--force-confold\" dist-upgrade -y"
+        extra_args: 'DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::="--force-confold" dist-upgrade -y'
       when: os_type.output == 'ubuntu' or os_type.output == 'debian'
       register: apt_upgrade
-      environment:
-        DEBIAN_FRONTEND: noninteractive
 
     - name: Yum Upgrade
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
         extra_args: "yum upgrade -y"
       when: os_type.output == 'centos' or os_type.output == 'fedora'
       register: yum_upgrade
@@ -136,7 +130,6 @@
     - name: Apk Upgrade
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
         extra_args: "apk upgrade"
       when: os_type.output == 'alpine'
       register: apk_upgrade
@@ -144,17 +137,13 @@
     - name: Apt Clean
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
-        extra_args: "apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*"
+        extra_args: "DEBIAN_FRONTEND=noninteractive apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*"
       when: os_type.output == 'ubuntu' or os_type.output == 'debian'
       register: apt_clean
-      environment:
-        DEBIAN_FRONTEND: noninteractive
 
     - name: Yum Clean
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
         extra_args: "yum clean all && rm -rf /var/cache/yum"
       when: os_type.output == 'centos' or os_type.output == 'fedora'
       register: yum_clean
@@ -162,7 +151,6 @@
     - name: Apk Clean
       pct:
         cmd: "exec"
-        host: "{{ inventory_hostname }}"
         extra_args: "apk cache clean && rm -rf /var/cache/apk/*"
       when: os_type.output == 'alpine'
 

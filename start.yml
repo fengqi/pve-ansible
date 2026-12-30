@@ -6,7 +6,6 @@
     - name: Start vm
       qm:
         cmd: "start"
-        host: "{{ inventory_hostname }}"
         extra_args: ""
 
 - name: Start LXC hosts
@@ -17,5 +16,4 @@
     - name: Start lxc
       pct:
         cmd: "start"
-        host: "{{ inventory_hostname }}"
         extra_args: ""

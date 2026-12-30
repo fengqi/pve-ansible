@@ -51,9 +51,9 @@
     - name: Read current gitea version
       pct:
         cmd: exec
-        host: "{{ inventory_hostname }}"
         extra_args: "/home/git/gitea -v | awk '{print $3}'"
       register: gitea_cur
+      changed_when: false
 
     - name: Read current runner versions
       shell: |
@@ -86,13 +86,12 @@
         - name: Stop gitea
           pct:
             cmd: exec
-            host: "{{ inventory_hostname }}"
             extra_args: "/etc/init.d/gitea stop"
 
         - name: Wait for gitea to exit
           shell: |
             for i in $(seq 1 30); do
-              pct exec {{ inventory_hostname }} -- sh -c 'kill -0 "$(cat /var/run/gitea.pid 2>/dev/null)" 2>/dev/null' || exit 0
+              pct exec {{ vmid }} -- sh -c 'kill -0 "$(cat /var/run/gitea.pid 2>/dev/null)" 2>/dev/null' || exit 0
               sleep 1
             done
             exit 1
@@ -100,12 +99,11 @@
         - name: Backup old gitea binary
           pct:
             cmd: exec
-            host: "{{ inventory_hostname }}"
             extra_args: "cp -a /home/git/gitea /home/git/gitea.bak.{{ ts }}"
 
         - name: Download gitea in container
           shell: |
-            pct exec {{ inventory_hostname }} -- sh -c '
+            pct exec {{ vmid }} -- sh -c '
               cd /tmp || exit 1
               rm -f gitea-{{ gitea_ver }}.xz gitea-{{ gitea_ver }}
               wget -q --timeout=60 https://dl.gitea.com/gitea/{{ gitea_ver }}/gitea-{{ gitea_ver }}-linux-amd64.xz -O gitea-{{ gitea_ver }}.xz || exit 1
@@ -119,18 +117,17 @@
 
         - name: Verify downloaded gitea binary
           shell: |
-            v=$(pct exec {{ inventory_hostname }} -- /tmp/gitea-{{ gitea_ver }} -v | awk '{print $3}')
+            v=$(pct exec {{ vmid }} -- /tmp/gitea-{{ gitea_ver }} -v | awk '{print $3}')
             echo "downloaded=$v"
             [ "$v" = "{{ gitea_ver }}" ]
 
         - name: Replace gitea binary
           shell: |
-            pct exec {{ inventory_hostname }} -- sh -c 'chown git:git /tmp/gitea-{{ gitea_ver }} && chmod 0755 /tmp/gitea-{{ gitea_ver }} && mv -f /tmp/gitea-{{ gitea_ver }} /home/git/gitea'
+            pct exec {{ vmid }} -- sh -c 'chown git:git /tmp/gitea-{{ gitea_ver }} && chmod 0755 /tmp/gitea-{{ gitea_ver }} && mv -f /tmp/gitea-{{ gitea_ver }} /home/git/gitea'
 
         - name: Push gitea init.d and robots.txt
           pct:
             cmd: push
-            host: "{{ inventory_hostname }}"
             src: "{{ item.src }}"
             dest: "{{ item.dest }}"
             extra_args: "--perms {{ item.mode }}"
@@ -141,7 +138,6 @@
         - name: Start gitea
           pct:
             cmd: exec
-            host: "{{ inventory_hostname }}"
             extra_args: "/etc/init.d/gitea start"
 
         - name: Wait for gitea API version
@@ -155,10 +151,10 @@
       rescue:
         - name: Rollback gitea binary
           shell: |
-            pct exec {{ inventory_hostname }} -- /etc/init.d/gitea stop
+            pct exec {{ vmid }} -- /etc/init.d/gitea stop
             sleep 2
-            pct exec {{ inventory_hostname }} -- sh -c 'cp -a /home/git/gitea.bak.{{ ts }} /home/git/gitea && chown git:git /home/git/gitea'
-            pct exec {{ inventory_hostname }} -- /etc/init.d/gitea start
+            pct exec {{ vmid }} -- sh -c 'cp -a /home/git/gitea.bak.{{ ts }} /home/git/gitea && chown git:git /home/git/gitea'
+            pct exec {{ vmid }} -- /etc/init.d/gitea start
         - name: Fail after rollback
           fail:
             msg: "Gitea 升级失败，已回滚到 {{ gitea_cur.output }}"
@@ -166,12 +162,11 @@
     - name: Write gitea version file
       pct:
         cmd: exec
-        host: "{{ inventory_hostname }}"
         extra_args: "echo {{ gitea_ver }} > /home/git/version && chown git:git /home/git/version"
 
     - name: Prune old gitea backups
       shell: |
-        pct exec {{ inventory_hostname }} -- sh -c 'ls -1t /home/git/gitea.bak.* 2>/dev/null | tail -n +3 | xargs -r rm -f'
+        pct exec {{ vmid }} -- sh -c 'ls -1t /home/git/gitea.bak.* 2>/dev/null | tail -n +3 | xargs -r rm -f'
         ls -1t {{ backup_dir }}/gitea-db-*.sql.gz 2>/dev/null | tail -n +6 | xargs -r rm -f
 
     # ---------- gitea-runner (PVE systemd + CT110 OpenRC) ----------
