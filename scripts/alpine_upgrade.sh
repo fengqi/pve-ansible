@@ -1,7 +1,7 @@
-#!/bin/bash
+#!/bin/sh
 
 # 系统信息
-source /etc/os-release
+. /etc/os-release
 distro=$ID
 version=$VERSION_ID
 

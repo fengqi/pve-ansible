@@ -1,8 +1,8 @@
-#!/bin/bash
+#!/bin/sh
 
 # 检测系统类型
 if [ -f /etc/os-release ]; then
-    source /etc/os-release
+    . /etc/os-release
     distro=$ID
 else
     echo "无法识别系统类型"

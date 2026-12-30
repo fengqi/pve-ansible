@@ -1,6 +1,6 @@
 #!/bin/sh
 
-source /etc/os-release
+. /etc/os-release
 distro=$ID
 version=$VERSION_ID
 codename=$VERSION_CODENAME
@@ -23,8 +23,7 @@ fi
 
 # debian
 if [ "$distro" = "debian" ]; then
-    grep -q 'varnish.fengqi.io' /etc/apt/sources.list
-    if [ $? -eq 0 ]; then
+    if [ -f /etc/apt/sources.list ] && grep -q 'varnish.fengqi.io' /etc/apt/sources.list; then
         exit 0
     fi
 
@@ -34,8 +33,7 @@ if [ "$distro" = "debian" ]; then
         echo "deb http://varnish.fengqi.io/debian-security ${codename}-security main contrib" >> /etc/apt/sources.list
     fi
 
-    grep -q 'varnish.fengqi.io' /etc/apt/sources.list.d/debian.sources
-    if [ $? -eq 0 ]; then
+    if [ -f /etc/apt/sources.list.d/debian.sources ] && grep -q 'varnish.fengqi.io' /etc/apt/sources.list.d/debian.sources; then
         exit 0
     fi
 
@@ -72,8 +70,7 @@ fi
 
 # ubuntu
 if [ "$distro" = "ubuntu" ]; then
-    grep -q 'varnish.fengqi.io' /etc/apt/sources.list
-    if [ $? -eq 0 ]; then
+    if [ -f /etc/apt/sources.list ] && grep -q 'varnish.fengqi.io' /etc/apt/sources.list; then
         exit 0
     fi
 
